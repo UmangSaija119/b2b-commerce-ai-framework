@@ -1,0 +1,171 @@
+---
+description: Universal conventions for Salesforce B2B Commerce development across LEX, Visualforce, and B2B2C platforms. This is a global template framework designed for any team to adopt for any B2B Commerce project.
+alwaysApply: true
+---
+
+# Salesforce B2B Commerce General Standards
+
+## Global Template Framework
+
+This framework is designed to be team-portable. Any team can adopt it by:
+
+1. Copy `.cursor/rules/` and `.cursor/skills/` into the project repository
+2. Customize `Custom Metadata` values in `project-template.md` per project
+3. Follow the onboarding checklist in `b2b-project-onboarding` skill
+4. Review `b2b-limitations-bestpractices` skill before architecture decisions
+
+### Agent Orchestration System
+
+This framework uses **specialized AI agents** (`.cursor/rules/agent-*.mdc`). **Engagement-specific**
+names, aliases, and Salesforce metadata live under **`project/`** (`project/config`, `project/force-app`) —
+not in global rules text.
+
+**Master Coordinator**: `agent-orchestrator.mdc` (alwaysApply: true) — routes EVERY request
+through the dependency graph and coordinates multi-agent workflows.
+
+| Agent | Rule File | Primary Skill | Activation Triggers |
+|-------|-----------|---------------|-------------------|
+| **Orchestrator** | `agent-orchestrator.mdc` | (all) | Every request — analyzes, routes, sequences |
+| **Store Architect** | `agent-store-architect.mdc` | `b2b-store-setup` | Store creation, Experience Site, store config |
+| **Initial Store Setup** | `agent-b2b-initial-store-setup.mdc` | `b2b-store-setup` | Greenfield go-live, checkout/shipping hygiene |
+| **Project Config** | `agent-project-config.mdc` | `b2b-project-onboarding` | `project/config`, `sfdx-build.json`, automation defaults |
+| **Data Architect** | `agent-data-architect.mdc` | `b2b-data-migration` | Objects, fields, schema, relationships |
+| **Product Catalog** | `agent-product-catalog.mdc` | `b2b-product-catalog` | Products, categories, entitlements, buyer groups |
+| **Pricing Strategist** | `agent-pricing.mdc` | `b2b-pricing` | Pricebooks, pricing, discounts, multi-currency |
+| **Cart & Checkout** | `agent-cart-checkout.mdc` | `b2b-cart-checkout` | Cart, checkout, shipping, tax, inventory, payment |
+| **Integration Architect** | `agent-integration.mdc` | `b2b-integration-architect` | APIs, callouts, ERP, PIM, OMS, middleware |
+| **Development** | `agent-development.mdc` | Apex + LWC skills | Cross-layer implementation under `project/force-app` |
+| **Security Guardian** | `agent-security.mdc` | `b2b-security` | FLS, CRUD, sharing, permissions, CSP (cross-cutting) |
+| **Testing Agent** | `agent-testing.mdc` | `b2b-testing` | Tests, coverage, data factories, mocking |
+| **Deployment Agent** | `agent-deployment.mdc` | `b2b-devops` | Deploy, CI/CD, scratch orgs, CLI commands |
+| **LWC Developer** | `agent-lwc-development.mdc` | `b2b-lwc-development` | Storefront components, Experience Builder |
+| **Storefront Branding** | `agent-storefront-branding.mdc` | `b2b-storefront-branding` | Themes, tokens, logos, LWR visual consistency |
+| **Performance Agent** | `agent-performance.mdc` | `b2b-performance` | Optimization, caching, governor limits |
+
+### Additional Skill-Only Domains (no dedicated agent — handled by closest agent)
+
+| Domain | Skill | Handled By |
+|--------|-------|-----------|
+| Payment Integration | `b2b-payment-integration` | Cart & Checkout Agent |
+| Shipping & Tax | `b2b-shipping-tax` | Cart & Checkout Agent |
+| Order Management | `b2b-order-management` | Integration Architect |
+| User & Access | `b2b-user-access` | Security Guardian |
+| Flow Automation | `b2b-flow-automation` | Orchestrator (routes to nearest agent) |
+| Email Notifications | `b2b-email-notifications` | Integration Architect |
+| Localization | `b2b-localization` | Pricing Strategist + LWC Developer |
+| Analytics | `b2b-analytics` | Orchestrator (routes to nearest agent) |
+| Project Onboarding | `b2b-project-onboarding` | Orchestrator |
+| Limitations | `b2b-limitations-bestpractices` | ALL agents (cross-cutting reference) |
+| Complex Scenarios | `b2b-complex-scenarios` | Orchestrator |
+
+### Dependency Execution Order
+
+```
+Level 0: Store Architect (foundation)
+Level 1: Data Architect (schema)
+Level 2: Product Catalog → Pricing (sequential)
+Level 3: Cart & Checkout + Integration Architect (parallel)
+Level 4: LWC Developer + Storefront Branding (UI / theming)
+Level 5: Testing + Performance (parallel, post-implementation)
+Level 6: Deployment (final)
+Cross-cutting: Security Guardian (validates at every level)
+```
+
+### How to Handle Any User Story
+
+```
+1. Orchestrator analyzes intent and identifies domains
+2. Orchestrator loads project context (project/config/, project/rules/)
+3. Orchestrator routes to specialist agent(s) by dependency order
+4. Each agent executes its SOPs, reads relevant skills
+5. Security Guardian validates each agent's output
+6. Agents hand off context (files changed, IDs, blockers) to next agent
+7. Testing Agent writes tests after implementation agents complete
+8. Deployment Agent packages and deploys the final result
+```
+
+## API Version Policy
+
+- Minimum API version: 59.0 for all new metadata
+- Never downgrade API versions on existing components without testing
+- Pin API version in sfdx-project.json: `"sourceApiVersion": "62.0"`
+
+## B2B Commerce Object Model
+
+Core objects and their relationships:
+
+```
+WebStore
+  ├── WebStoreCatalog → ProductCatalog → ProductCategory → ProductCategoryProduct → Product2
+  ├── WebStorePricebook → Pricebook2 → PricebookEntry
+  ├── WebStoreBuyerGroup → BuyerGroup → BuyerGroupMember → Account (BuyerAccount)
+  ├── CommerceEntitlementPolicy → CommerceEntitlementProduct
+  ├── WebCart → CartItem → CartDeliveryGroup → CartDeliveryGroupMethod
+  └── Order → OrderItem → OrderDeliveryGroup
+```
+
+## Naming Conventions
+
+| Element | Convention | Example |
+|---------|-----------|---------|
+| Apex Class | PascalCase with suffix | `CartValidationService`, `ProductSelector` |
+| Apex Trigger | `{Object}Trigger` | `WebCartTrigger`, `OrderTrigger` |
+| LWC Component | camelCase | `productDetailCard`, `cartSummaryPanel` |
+| Custom Field | PascalCase__c | `ExternalProductId__c` |
+| Custom Object | PascalCase__c | `ShippingRule__c` |
+| Platform Event | PascalCase__e | `OrderSync__e` |
+| Custom Metadata | PascalCase__mdt | `IntegrationConfig__mdt` |
+| Permission Set | Snake_Case | `B2B_Commerce_Buyer`, `B2B_Commerce_Admin` |
+| Flow | PascalCase with prefix | `B2B_Checkout_Validation`, `B2B_Order_Approval` |
+
+## Platform Decision Tree
+
+```
+Is this a pure B2B scenario?
+├── YES → B2B Commerce on Lightning Experience (LWR store)
+│         Use: WebStore, Experience Builder, LWC
+└── NO → Do you need both B2B and B2C in one store?
+         ├── YES → B2B2C Commerce
+         │         Use: Combined store template, account switching
+         └── NO → Is this a legacy CloudCraze migration?
+                  ├── YES → Visualforce (CloudCraze) with migration plan to LEX
+                  └── NO → B2B Commerce on Lightning Experience
+```
+
+## Object Prefix Reference
+
+| Prefix | Object Family | Used In |
+|--------|--------------|---------|
+| `WebStore` | Store configuration | All platforms |
+| `WebCart` | Shopping cart | LEX, B2B2C |
+| `CartItem` | Cart line items | LEX, B2B2C |
+| `CC_` | CloudCraze objects | Visualforce only |
+| `Product2` | Standard products | All platforms |
+| `Pricebook2` | Standard price books | All platforms |
+
+## Code Organization
+
+Implementation metadata for a given engagement lives in **`project/force-app/`** (path set in `sfdx-project.json`). **Team-specific docs, org notes, backlog, scripts, and `sfdx-build.json`** belong in **`project/`** — exclude filled-in `project/` when sharing only the global template; see `docs/FRAMEWORK-STRUCTURE.md`.
+
+```
+project/force-app/main/default/
+├── classes/
+│   ├── controllers/     # Apex REST + LWC controllers
+│   ├── services/        # Business logic layer
+│   ├── selectors/       # SOQL query layer
+│   ├── domains/         # Domain logic (trigger handlers)
+│   ├── integrations/    # External system callouts
+│   ├── utils/           # Shared utilities
+│   └── tests/           # Test classes
+├── lwc/
+│   ├── productComponents/
+│   ├── cartComponents/
+│   ├── checkoutComponents/
+│   ├── orderComponents/
+│   └── sharedComponents/
+├── triggers/
+├── flows/
+├── permissionsets/
+├── customMetadata/
+└── objects/
+```

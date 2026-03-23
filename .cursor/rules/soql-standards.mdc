@@ -1,0 +1,103 @@
+---
+description: SOQL and SOSL query standards for Salesforce B2B Commerce
+globs: "**/*.cls"
+alwaysApply: false
+---
+
+# SOQL/SOSL Standards for B2B Commerce
+
+## Selective Queries
+
+Always filter on indexed fields first:
+
+```apex
+// GOOD - Id, Name, RecordType, Foreign Keys are indexed
+List<Product2> products = [
+    SELECT Id, Name, StockKeepingUnit
+    FROM Product2
+    WHERE Id IN :productIds
+    WITH SECURITY_ENFORCED
+];
+
+// BAD - filtering on non-indexed custom field causes full table scan
+List<Product2> products = [
+    SELECT Id, Name
+    FROM Product2
+    WHERE Custom_Status__c = 'Active'
+];
+```
+
+Standard indexed fields: `Id`, `Name`, `OwnerId`, `CreatedDate`, `SystemModstamp`, `RecordTypeId`, all relationship fields (`AccountId`, etc.), `ExternalId` fields.
+
+## Query Patterns for B2B Objects
+
+```apex
+// Cart with items (parent-child)
+List<WebCart> carts = [
+    SELECT Id, Name, Status, GrandTotalAmount, AccountId,
+        (SELECT Id, Product2Id, Quantity, TotalPrice FROM CartItems)
+    FROM WebCart
+    WHERE Id = :cartId AND Status = 'Active'
+    WITH SECURITY_ENFORCED
+    LIMIT 1
+];
+
+// Product with categories (junction query)
+List<ProductCategoryProduct> pcps = [
+    SELECT Product2Id, Product2.Name, Product2.StockKeepingUnit,
+           ProductCategoryId, ProductCategory.Name
+    FROM ProductCategoryProduct
+    WHERE ProductCategoryId IN :categoryIds
+    WITH SECURITY_ENFORCED
+];
+```
+
+## Aggregate Queries
+
+```apex
+// Order analytics
+List<AggregateResult> orderStats = [
+    SELECT AccountId, COUNT(Id) orderCount, SUM(TotalAmount) totalSpend
+    FROM Order
+    WHERE Status = 'Activated'
+    AND CreatedDate = LAST_N_MONTHS:12
+    GROUP BY AccountId
+    HAVING COUNT(Id) > 5
+];
+```
+
+## Relationship Query Limits
+
+- Maximum 20 child-to-parent relationships per query
+- Maximum 20 parent-to-child subqueries per query
+- Maximum 1 level deep for parent-to-child in subquery
+- Aggregate queries: max 2000 rows returned
+
+## SOQL Injection Prevention
+
+```apex
+// BAD - direct string concatenation
+String query = 'SELECT Id FROM Product2 WHERE Name = \'' + userInput + '\'';
+
+// GOOD - bind variables
+String safeName = String.escapeSingleQuotes(userInput);
+List<Product2> products = [
+    SELECT Id FROM Product2 WHERE Name = :userInput
+];
+
+// GOOD - for dynamic SOQL, use String.escapeSingleQuotes
+String query = 'SELECT Id FROM Product2 WHERE Name = \'' + String.escapeSingleQuotes(userInput) + '\'';
+```
+
+## SOQL For Loop Pattern
+
+```apex
+// For large result sets, use SOQL for-loop to avoid heap limits
+for (List<Product2> products : [
+    SELECT Id, Name FROM Product2 WHERE IsActive = true
+]) {
+    for (Product2 p : products) {
+        // process in batches of 200
+    }
+}
+```

@@ -1,0 +1,133 @@
+---
+description: Critical Salesforce B2B Commerce platform limitations, known issues, and mandatory workarounds that every agent must consider before generating code or configuration
+alwaysApply: true
+---
+
+# B2B Commerce Platform Limitations & Workarounds
+
+IMPORTANT: Before generating ANY B2B Commerce code, configuration, or architecture recommendation, check this reference. Ignoring these limits causes production failures.
+
+## Hard Platform Limits
+
+| Limit | Value | Impact | Workaround |
+|-------|-------|--------|------------|
+| Max products per store | 10,000,000 | Product catalog size | Use search index; paginate category pages |
+| Max categories per catalog | 10,000 | Category tree depth | Flatten to max 4 levels; use faceted search instead of deep trees |
+| Max category depth | 5 levels | Navigation complexity | Design 3-4 levels; use search for deeper discovery |
+| Max cart items per cart | 500 | Large orders | Split into multiple carts or implement a "quick order" CSV upload |
+| Max buyer groups per store | 100 | Segmentation | Consolidate groups; use entitlement policies for fine-grained control |
+| Max entitlement policies per store | 100 | Product visibility rules | Combine policies where possible; avoid per-product policies |
+| Max price books per store | 100 | Pricing complexity | Use custom pricing calculator for >100 price tiers |
+| Max stores per org | 100 | Multi-storefront | One store per brand/region; share catalogs via WebStoreCatalog |
+| Max concurrent checkout sessions | Platform-dependent | Peak traffic | Implement queuing for flash sales; monitor with Commerce Diagnostics |
+| Experience site page limit | 500 pages | Custom pages | Use dynamic components with URL parameters instead of static pages |
+| Max search index fields | 30 searchable + 20 filterable | Search configuration | Prioritize high-value fields; combine related fields |
+| Max facets displayed | 10 per search | UI refinement | Choose top 10 facets; allow "show more" via custom component |
+| Max promotions per store | 500 | Promotion engine | Archive expired promotions; combine overlapping rules |
+| Commerce Search reindex time | 5-15 min (varies by catalog size) | Real-time product updates | Use cache-aside pattern; notify buyers of pending updates |
+| Max Connect API calls per transaction | 10 | Cart/product operations | Batch operations; use Apex DML for bulk cart updates |
+
+## Known B2B Commerce Limitations (No Native Solution)
+
+### 1. No Native Inventory Object
+B2B Commerce has NO standard inventory object. You MUST build one.
+- **Workaround A**: Custom `Inventory__c` object with fields per location
+- **Workaround B**: Salesforce Omnichannel Inventory (OCI) — separate add-on license
+- **Workaround C**: Real-time callout to ERP in `CartInventoryValidation` extension
+- **NEVER** store inventory on Product2 directly (not scalable, no location support)
+
+### 2. No Native Bundle/Kit Pricing
+Product bundles exist but pricing is NOT automatically calculated from components.
+- **Workaround**: Custom pricing calculator that sums component prices with bundle discount
+
+### 3. No Native Minimum Order Quantity per Product
+MOQ is not a standard field on Product2 or PricebookEntry.
+- **Workaround**: Custom field `Minimum_Order_Qty__c` on Product2 + cart validation Apex
+
+### 4. No Native Back-in-Stock Notifications
+No out-of-box alert when products are restocked.
+- **Workaround**: Custom `StockNotification__c` object + scheduled batch + email alert
+
+### 5. Limited Guest User Capabilities
+Guest users cannot: add to cart, proceed to checkout, view buyer-specific prices.
+- **Workaround**: Guest browsing only; require login for cart/checkout; use cookie-based recently-viewed
+
+### 6. No Native Quick Order / CSV Upload
+B2B buyers expect bulk order via CSV/spreadsheet — not available out-of-box.
+- **Workaround**: Custom LWC with papa-parse CSV parser + batch `addItemToCart` calls
+
+### 7. No Native Reorder Button
+Reorder from order history is not standard.
+- **Workaround**: Custom LWC + Apex that clones OrderItems to new WebCart
+
+### 8. No Native Cart-to-Quote
+Direct cart-to-quote conversion is not supported natively.
+- **Workaround**: Custom Apex that creates `Quote`/`QuoteLineItem` from `WebCart`/`CartItem`
+
+### 9. No Native Multi-Address Shipping in UI
+CartDeliveryGroup supports it, but there is no standard UI component.
+- **Workaround**: Custom checkout LWC that lets buyers assign items to different delivery groups
+
+### 10. No Native PO Payment Method
+Purchase Order is not a standard payment type.
+- **Workaround**: Custom `PurchaseOrder__c` object + custom payment component in checkout flow
+
+### 11. Search Index Delay
+After product/price changes, search results may be stale for 5-15 minutes.
+- **Workaround**: Show banner "recently updated products may take a few minutes to appear"; manual reindex via Connect API
+
+### 12. No Native Saved Cart / Wishlist UI
+`WebCart.Type = 'Wishlist'` exists but no standard component.
+- **Workaround**: Custom LWC that creates/manages carts with Type = 'Wishlist'
+
+### 13. Commerce channel inactive (“Store Activation”)
+B2B **WebStore** rows can exist while the **commerce channel** is still inactive (**Commerce → Settings → Store → Store Activation**) — buyers see **Under Construction** and storefront pricing/search may fail until activation.
+- **Workaround**: Activate in **that Commerce UI**. **`POST .../commerce/management/webstores/{id}/activation`** often returns **HTTP 404**; **`requestCommerceStoreActivation`** / **`activate-commerce-store.apex`** are best-effort. **`runPostCreationSetup`** + **`diagnose()`** surface a mandatory UI reminder.
+
+### 14. LowestPrice + sparse `WebStorePricebook` matrix
+With **`WebStore.PricingStrategy = LowestPrice`**, every **active custom price book** on **`WebStorePricebook`** must have a consistent **`PricebookEntry`** grid for catalog SKUs. Linking an extra book (often a legacy seed book named **Standard**) that only prices **some** products yields **Price Unavailable** / disabled Add to Cart on the rest — even when **BuyerGroupPricebook** and full rows exist on **List** / **Premium**.
+- **Workaround**: Remove sparse books from **`WebStorePricebook`**, or backfill **all** products on those books; prefer syncing store-linked books to **buyer-group books +** the intended List/Premium pair. See `project/docs/b2b-storefront-no-prices.md` §5 and **`project/scripts/sync-webstore-pricebooks-lowestprice.apex`**.
+
+## Checkout Extension Limitations
+
+| Extension | Limitation | Workaround |
+|-----------|-----------|------------|
+| `CartPricing` | Runs synchronously; 120s timeout | Cache ERP prices locally; fallback to Pricebook |
+| `CartInventoryValidation` | No partial checkout (all or nothing) | Show per-item availability; let buyer remove unavailable items |
+| `CartShippingCharges` | Cannot mix calculated + flat rate per delivery group | Create separate delivery groups per calculation method |
+| `CartTaxCalculations` | Tax-exempt flag is custom, not standard | Add `Tax_Exempt__c` on Account; check in tax extension |
+| Cart-to-Order conversion | Runs in single transaction; governor limits apply | Minimize DML; defer post-order actions to Platform Events |
+| All extensions | `startCartProcessAsync` name is misleading — it runs SYNCHRONOUSLY | Design for sync execution; keep callouts under 10s |
+
+## API & Governor Limit Considerations for B2B
+
+| Scenario | Key Limit | Safe Threshold | Danger Zone |
+|----------|----------|----------------|-------------|
+| Add to cart (Connect API) | 10 Connect API calls/transaction | 1-5 calls | 8+ calls |
+| Checkout with shipping callout | 120s CPU + callout timeout | Callout < 10s | Callout > 30s |
+| Product search | Cached; ~200ms typical | < 500ms | > 2s (reindex in progress) |
+| Bulk price update (batch) | 200 records/execute scope | 100 records | 200 with complex logic |
+| Cart validation (all rules) | 100 SOQL queries/transaction | < 50 queries | > 80 queries |
+| Order creation from cart | 150 DML statements | < 80 DML | > 120 DML |
+| Payment gateway callout | 1 callout per authorize/capture | 1 | Multiple retries in same txn |
+
+## Experience Cloud Limitations for B2B
+
+- LWR sites do NOT support Visualforce pages — LWC only
+- LWR sites do NOT support Aura components in Experience Builder (LWC only)
+- LWR sites have limited Theme support — use CSS custom properties
+- Experience Builder pages cannot exceed 500 per site
+- Custom domains require Salesforce CDN configuration
+- Session timeout for Experience Cloud is fixed at org level (cannot be per-store)
+- Lightning Locker Service restrictions apply to all LWC — no direct DOM access outside component
+
+## Best Practice Mandates
+
+1. **ALWAYS implement fallback pricing** — if ERP callout fails, use Pricebook price
+2. **ALWAYS bulkify cart operations** — never loop addToCart for each line item
+3. **ALWAYS use Platform Events for post-order processing** — never synchronous callouts after order creation
+4. **ALWAYS cache external data** — product specs, shipping rates, tax rates via Platform Cache
+5. **NEVER store sensitive data in CartItem custom fields** — cart data is visible in logs
+6. **NEVER hardcode store IDs or buyer group IDs** — use Custom Metadata Type for configuration
+7. **ALWAYS test with 200+ cart items** — to validate governor limit compliance
+8. **ALWAYS design for multi-currency from day one** — retrofitting is extremely painful

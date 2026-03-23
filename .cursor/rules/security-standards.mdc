@@ -1,0 +1,60 @@
+---
+description: Security standards for Salesforce B2B Commerce - enforced across all code
+alwaysApply: true
+---
+
+# Security Standards for B2B Commerce
+
+## Credential Management
+
+- **Never** hardcode credentials, API keys, tokens, or secrets in Apex/LWC
+- Use Named Credentials for all external callouts
+- Use Custom Metadata Types or Protected Custom Settings for configuration
+- Use Salesforce Shield for encryption-at-rest where required
+
+## CRUD/FLS Enforcement Checklist
+
+Every Apex operation must enforce object and field-level security:
+
+| Operation | Enforcement Method |
+|-----------|-------------------|
+| SOQL query | `WITH SECURITY_ENFORCED` clause |
+| Record create | `Security.stripInaccessible(AccessType.CREATABLE, records)` |
+| Record update | `Security.stripInaccessible(AccessType.UPDATABLE, records)` |
+| Record read (Apex) | `Security.stripInaccessible(AccessType.READABLE, records)` |
+| Record delete | Check `Schema.sObjectType.MyObject__c.isDeletable()` |
+
+## XSS Prevention in LWC
+
+```html
+<!-- SAFE: LWC auto-escapes expressions -->
+<p>{productName}</p>
+
+<!-- DANGEROUS: lwc:inner-html-directive bypasses escaping -->
+<!-- Only use with sanitized content from trusted sources -->
+<div lwc:inner-html-directive={sanitizedHtml}></div>
+```
+
+- Never use `lwc:inner-html-directive` with user-supplied content
+- Sanitize all user input before display
+- Use `lightning-formatted-*` components for data display
+
+## SOQL Injection Prevention
+
+- Always use bind variables in SOQL: `WHERE Id = :myVar`
+- For dynamic SOQL, use `String.escapeSingleQuotes()` on all user inputs
+- Never concatenate user input directly into query strings
+
+## CSP Compliance
+
+- Load external resources only from CSP Trusted Sites
+- Register all third-party script domains in Setup > CSP Trusted Sites
+- Prefer loading libraries via Static Resources
+- Never use inline `<script>` tags or `eval()`
+
+## Sensitive Data Handling
+
+- Payment card data: never store raw PAN; use tokenization via payment gateway
+- PII fields: apply field-level encryption where required
+- Logs: never log sensitive data (passwords, tokens, card numbers)
+- Test data: never use production PII in sandboxes; use data masking

@@ -1,0 +1,9 @@
+{
+  "name": "b2b-commerce-ai-framework",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Cursor rules/skills + docs for Salesforce B2B Commerce. Optional: add LWC Jest or Playwright per engagement.",
+  "scripts": {},
+  "keywords": ["salesforce", "b2b-commerce", "cursor"],
+  "license": "UNLICENSED"
+}

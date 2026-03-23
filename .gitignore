@@ -1,0 +1,39 @@
+# =============================================================================
+# Pure framework repo (GitHub share) — do NOT commit local engagement workspace
+# =============================================================================
+# Everything under ./project/ is private (org data, scripts you ran, metadata).
+# Teammates copy templates/project → ./project/ after clone.
+# =============================================================================
+
+/project/
+
+# Salesforce CLI (local auth)
+.sf/
+.sfdx/
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+.vscode/settings.json
+.idea/
+*.user
+
+# Logs & secrets
+*.log
+.env
+.env.*
+credentials.json
+authFile.json
+
+# Node (if present)
+node_modules/
+package-lock.json
+coverage/
+.nyc_output/
+
+# Cursor local
+.cursor/plans/
+
+# Local screenshots / scratch assets (not part of template)
+scripts/*.png
+scripts/**/*.png

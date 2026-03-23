@@ -1,0 +1,80 @@
+---
+description: Project-specific configuration that loads context from the project/ folder. This rule bridges the global template with project-specific data. Agents should always check project/ for environment details, org info, integration endpoints, and store configuration before generating project-specific code or configuration.
+alwaysApply: true
+---
+
+# Project-Specific Context
+
+## Project Workspace Location
+
+All engagement-specific data lives in `project/` at the workspace root.
+The shareable template is `.cursor/` (`rules/`, `skills/`) plus `docs/`.
+Project Apex/LWC metadata lives under `project/force-app/`.
+
+## Before Generating Code or Configuration
+
+Always check these project files for context:
+
+| Need | Check This File |
+|------|----------------|
+| Project name, team, scope | `project/config/project-info.md` |
+| Org URLs, sandbox names, SFDX aliases | `project/config/environments.md` |
+| **CLI defaults** (org alias, store/site names, shipping extension registration) | `project/config/sfdx-build.json` (copy from `templates/project/config/sfdx-build.example.json`) |
+| Named Credentials, endpoints, field mappings | `project/config/integrations.md` |
+| Store name, buyer groups, price books, extensions | `project/config/store-config.md` |
+| Custom objects and fields for this project | `project/docs/data-model.md` |
+| Architecture decisions already made | `project/docs/architecture-decisions.md` |
+| Integration specifications and SLAs | `project/docs/integration-specs.md` |
+| Active user stories and backlog | `project/backlog/user-stories.md` |
+| **B2B initial setup, checkout, monthly hygiene** | `docs/B2B-COMMERCE-GLOBAL-SETUP.md` - bookmark `project/docs/initial-store-setup.md` |
+| **Quip steps paste area** | `project/docs/quip-steps-export.md` |
+| Org-specific runbooks (IDs, Commerce URLs) | `project/orgs/*.md` |
+| Project Anonymous Apex / seed commands | `project/scripts/` (see `project/scripts/README.md`; committed under `templates/project/scripts/`) |
+
+## Repository layout (reference)
+
+```text
+.cursor/              <- global template (`rules/`, `skills/`)
+docs/                 <- cross-project guides
+templates/project/    <- copy to ./project/
+tools/                <- shared automation scripts
+project/              <- engagement workspace
+  force-app/          <- Salesforce metadata package
+  config/             <- project-info, envs, integrations, sfdx-build.json
+  orgs/               <- per-org runbooks
+  docs/               <- ADRs and local notes
+  scripts/            <- anonymous Apex helpers
+sfdx-project.json     <- packageDirectories.path = project/force-app
+```
+
+**Git:** For the **public framework** repo, root `.gitignore` ignores the entire **`project/`** tree so nothing local is pushed; use a **separate repo or branch** if you want to version `project/force-app/`. See `docs/GITHUB-FRAMEWORK-PUBLISH.md`.
+
+## Rule Override Hierarchy
+
+```
+1. Security rules (always apply, cannot be overridden)
+2. Project-specific overrides (project-*.mdc files)
+3. Global template rules (*.mdc files)
+```
+
+## Environment-Aware Code Generation
+
+When generating deployment commands, Named Credential references, or environment-specific
+configuration, ALWAYS:
+
+1. Read `project/config/environments.md` and `project/config/sfdx-build.json` for the target org
+2. Use the SFDX alias from those files; do not invent aliases in global template prose
+3. Reference the correct Named Credential for the target environment
+4. Never hardcode org IDs, URLs, or credentials in Apex/LWC or committed docs
+
+## Project vs Global Template
+
+```text
+.cursor/rules/     <- all .mdc rules: agent-*.mdc (agents) + *-standards.mdc (policies)
+.cursor/skills/    <- skill packs
+project/           <- engagement metadata, config, docs, scripts
+```
+
+To share with another team, hand off `.cursor/`, `docs/`, `templates/`, `tools/`, `sfdx-project.json`, and `config/` (scratch definition). See `docs/FRAMEWORK-STRUCTURE.md`.
+
+

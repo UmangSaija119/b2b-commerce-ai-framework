@@ -1,0 +1,19 @@
+# Salesforce DX .forceignore
+# List files or directories below to exclude them from source tracking and deploy/retrieve
+
+# Project-specific docs (not Salesforce metadata)
+project/
+.cursor/
+scripts/
+*.md
+
+# LWC tests
+**/__tests__/**
+
+# OS files
+.DS_Store
+.gitignore
+
+# IDE
+.vscode/
+.idea/

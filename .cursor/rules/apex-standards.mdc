@@ -1,0 +1,106 @@
+---
+description: Apex coding standards for Salesforce B2B Commerce development
+globs: "**/*.cls,**/*.trigger"
+alwaysApply: false
+---
+
+# Apex Coding Standards for B2B Commerce
+
+## Architecture Layers
+
+Follow strict separation of concerns:
+
+```
+Controller (thin) → Service (logic) → Selector (queries) → Domain (trigger logic)
+```
+
+- **Controller**: Only handles request/response mapping. No business logic.
+- **Service**: Contains all business logic. Stateless. Bulkified.
+- **Selector**: All SOQL queries live here. Returns SObject lists or wrapper classes.
+- **Domain**: Trigger handler logic. Delegates to services.
+
+## Bulkification
+
+```apex
+// BAD - processes one record at a time
+public void processOrder(Id orderId) {
+    Order ord = [SELECT Id FROM Order WHERE Id = :orderId];
+}
+
+// GOOD - always accept collections
+public void processOrders(Set<Id> orderIds) {
+    List<Order> orders = OrderSelector.getInstance().selectByIds(orderIds);
+}
+```
+
+## Exception Handling
+
+```apex
+public virtual class B2BCommerceException extends Exception {}
+public class CartValidationException extends B2BCommerceException {}
+public class PaymentProcessingException extends B2BCommerceException {}
+public class IntegrationException extends B2BCommerceException {}
+public class InsufficientInventoryException extends B2BCommerceException {}
+
+// Usage
+try {
+    CartService.validateCart(cartId);
+} catch (CartValidationException e) {
+    Logger.error('Cart validation failed', e, cartId);
+    throw new AuraHandledException(e.getMessage());
+}
+```
+
+## CRUD/FLS Enforcement
+
+```apex
+// Option 1: SOQL-level enforcement
+List<Product2> products = [
+    SELECT Id, Name, StockKeepingUnit
+    FROM Product2
+    WHERE IsActive = true
+    WITH SECURITY_ENFORCED
+];
+
+// Option 2: Apex-level enforcement for DML
+SObjectAccessDecision decision = Security.stripInaccessible(
+    AccessType.CREATABLE,
+    newCartItems
+);
+insert decision.getRecords();
+```
+
+## Governor Limit Patterns
+
+- Never perform SOQL or DML inside loops
+- Use `Database.Stateful` for batch counters
+- Use Platform Cache to reduce redundant queries
+- Limit collection sizes with LIMIT clauses
+- Use `Limits` class to monitor consumption in complex flows
+
+## Null Safety
+
+```apex
+// Always null-check before operations
+String sku = product.StockKeepingUnit;
+if (String.isNotBlank(sku)) {
+    skuMap.put(sku, product);
+}
+
+// Use safe navigation operator
+String accountName = cart?.Account?.Name;
+```
+
+## AuraHandledException Pattern
+
+```apex
+@AuraEnabled
+public static CartSummary getCartSummary(String cartId) {
+    try {
+        return CartService.getCartSummary(cartId);
+    } catch (Exception e) {
+        Logger.error('Failed to get cart summary', e);
+        throw new AuraHandledException(e.getMessage());
+    }
+}
+```

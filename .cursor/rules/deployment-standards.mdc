@@ -1,0 +1,80 @@
+---
+description: Deployment and CI/CD standards for Salesforce B2B Commerce metadata
+globs: "**/sfdx-project.json,**/*.xml,**/*-meta.xml"
+alwaysApply: false
+---
+
+# Deployment Standards for B2B Commerce
+
+## Source vs Metadata API
+
+- Use **Source API** (sf project deploy) for all deployments from source control
+- Use **Metadata API** only for org-to-org migrations or legacy tooling
+- Never mix source format and metadata format in the same project
+
+## Deployment Ordering
+
+Deploy metadata in dependency order to avoid failures:
+
+```
+1. Custom Objects & Fields
+2. Custom Metadata Types & Records
+3. Permission Sets (without assignments)
+4. Apex Classes (no triggers)
+5. Apex Triggers
+6. Lightning Web Components
+7. Flows & Process Builders
+8. Permission Set Assignments
+9. Experience Bundle / WebStore configuration
+10. Data (BuyerGroup, Entitlements via scripts)
+```
+
+## Destructive Changes
+
+- Always deploy destructive changes in a **separate deployment step** after the main deployment
+- Use `destructiveChangesPost.xml` (not `destructiveChangesPre.xml`) unless field removal must precede new code
+- Document all destructive changes in PR description
+- Never delete fields that are referenced in reports or flows without updating those first
+
+## Package Dependencies
+
+```json
+{
+    "packageDirectories": [
+        {
+            "path": "project/force-app",
+            "default": true,
+            "package": "B2BCommerceCustom",
+            "versionName": "ver 1.0",
+            "versionNumber": "1.0.0.NEXT",
+            "dependencies": [
+                {
+                    "package": "B2BCommerce",
+                    "versionNumber": "4.0.0.LATEST"
+                }
+            ]
+        }
+    ],
+    "sourceApiVersion": "62.0",
+    "namespace": ""
+}
+```
+
+## Validation Rules
+
+- Run `sf project deploy start --dry-run` before actual deployment
+- Require minimum 85% test coverage in validation
+- Include all tests affected by changes: `--test-level RunSpecifiedTests --tests TestClass1 TestClass2`
+- For full deployments: `--test-level RunLocalTests`
+
+## Environment Promotion
+
+```
+Developer Sandbox → QA Sandbox → UAT Sandbox → Production
+     (develop)        (test)       (validate)     (release)
+```
+
+- Feature branches deploy to Developer sandboxes
+- Release branches deploy to QA for integration testing
+- Release candidates validated in UAT with production-like data
+- Production deployments during maintenance windows only

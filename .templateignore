@@ -1,0 +1,30 @@
+# Template Ignore File
+# When hand-packing a ZIP for another team, exclude the paths below.
+#
+# Committed framework: .cursor/, docs/, templates/, tools/, sfdx-project.json, README.md
+# =============================================================================
+
+# Local engagement workspace (org IDs, client docs, local scripts — exclude from ZIP)
+project/
+
+# Exception: some teams version only project/force-app — if you ZIP from git, include that path explicitly
+
+# Project-specific rule overrides (exclude when sharing)
+.cursor/rules/project-*.mdc
+
+# IDE and OS files
+.vs/
+.vscode/settings.json
+*.user
+Thumbs.db
+.DS_Store
+
+# Salesforce deployment artifacts
+.sfdx/
+.sf/
+
+# Node modules (if LWC dev environment exists here)
+node_modules/
+
+# Cursor local plans
+.cursor/plans/

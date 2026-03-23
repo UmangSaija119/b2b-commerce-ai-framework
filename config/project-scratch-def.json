@@ -1,0 +1,17 @@
+{
+  "orgName": "Astound B2B Commerce Scratch",
+  "edition": "Enterprise",
+  "features": ["B2BCommerce", "Communities", "DebugApex"],
+  "settings": {
+    "communitiesSettings": {
+      "enableNetworksEnabled": true
+    },
+    "experienceBundleSettings": {
+      "enableExperienceBundleMetadata": true
+    },
+    "orderSettings": {
+      "enableOrders": true,
+      "enableEnhancedCommerceOrders": true
+    }
+  }
+}

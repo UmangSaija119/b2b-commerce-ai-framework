@@ -1,0 +1,113 @@
+---
+description: Lightning Web Component standards for B2B Commerce development
+globs: "**/lwc/**/*.js,**/lwc/**/*.html"
+alwaysApply: false
+---
+
+# LWC Standards for B2B Commerce
+
+## Commerce Module Imports
+
+```javascript
+// Store context
+import { LightningElement, wire } from 'lwc';
+import communityId from '@salesforce/community/Id';
+
+// Cart operations
+import { getCartSummary } from 'commerce/cartApi';
+import { CartItemsAdapter } from 'commerce/cartApi';
+
+// Product data
+import { getProduct } from 'commerce/productApi';
+import { ProductSearchAdapter } from 'commerce/searchApi';
+
+// Navigation
+import { NavigationMixin } from 'lightning/navigation';
+import communityBasePath from '@salesforce/community/basePath';
+```
+
+## Component Lifecycle
+
+```javascript
+export default class ProductCard extends NavigationMixin(LightningElement) {
+    @api recordId;
+    @api effectiveAccountId;
+
+    @wire(getProduct, {
+        communityId: communityId,
+        productId: '$recordId',
+        effectiveAccountId: '$effectiveAccountId'
+    })
+    product;
+
+    connectedCallback() {
+        // DOM not available yet; initialize state
+    }
+
+    renderedCallback() {
+        // DOM available; avoid infinite loops with guards
+    }
+
+    disconnectedCallback() {
+        // Cleanup subscriptions
+    }
+}
+```
+
+## Event Communication
+
+```javascript
+// Child → Parent: CustomEvent
+this.dispatchEvent(new CustomEvent('addtocart', {
+    detail: { productId: this.productId, quantity: this.quantity },
+    bubbles: false,
+    composed: false
+}));
+
+// Cross-component: Lightning Message Service
+import { publish, MessageContext } from 'lightning/messageService';
+import CART_UPDATED from '@salesforce/messageChannel/CartUpdated__c';
+
+@wire(MessageContext) messageContext;
+handleCartUpdate() {
+    publish(this.messageContext, CART_UPDATED, { cartId: this.cartId });
+}
+```
+
+## Error Handling
+
+```javascript
+import { reduceErrors } from 'c/errorUtils';
+
+handleError(error) {
+    const messages = reduceErrors(error);
+    this.dispatchEvent(new ShowToastEvent({
+        title: 'Error',
+        message: messages.join(', '),
+        variant: 'error'
+    }));
+}
+```
+
+## Accessibility Requirements (WCAG 2.1 AA)
+
+- All interactive elements must have visible focus indicators
+- Images require `alt` attributes; decorative images use `alt=""`
+- Form inputs must have associated `<label>` elements
+- Color alone must not convey meaning
+- Minimum contrast ratio: 4.5:1 for normal text
+- Use `aria-live="polite"` for dynamic content updates (cart count, search results)
+
+## CSS / SLDS Design Tokens
+
+```css
+:host {
+    --product-card-bg: var(--lwc-colorBackground, #ffffff);
+    --product-card-border: var(--lwc-borderWidthThin, 1px) solid var(--lwc-colorBorder, #e5e5e5);
+}
+```
+
+- Prefer SLDS utility classes over custom CSS
+- Use CSS custom properties for theming
+- Never use `!important` unless overriding third-party styles
+- Scope all styles within `:host` to prevent leakage

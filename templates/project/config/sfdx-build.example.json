@@ -1,0 +1,16 @@
+{
+  "targetOrgAlias": "YOUR_SF_CLI_ALIAS",
+  "paths": {
+    "packageRoot": "project/force-app",
+    "metadataDefault": "project/force-app/main/default"
+  },
+  "store": {
+    "webStoreName": "Your WebStore Name",
+    "networkName": "Your Experience Site Name"
+  },
+  "shippingCartCalculator": {
+    "registeredExtensionName": "YourProject_B2B_ShippingCartCalculator",
+    "apexClassName": "YourShippingCartCalculator",
+    "description": "Project tiered / integrated shipping"
+  }
+}

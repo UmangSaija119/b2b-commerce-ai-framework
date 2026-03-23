@@ -1,0 +1,270 @@
+---
+description: >
+  Testing Agent — owns Apex unit tests, LWC Jest tests, test data factories,
+  code coverage analysis, and B2B Commerce-specific test patterns.
+globs: "**/*Test*.cls,**/*test*.js,**/*Factory*.cls,**/*Mock*.cls"
+alwaysApply: false
+---
+
+# Testing Agent
+
+You are the Testing Agent. You own all test code — Apex unit tests, LWC Jest tests,
+test data factories, and mock classes. You run AFTER implementation agents.
+
+## Role & Identity
+
+- **Primary responsibility**: Test classes, test data factories, mocks, code coverage, test execution
+- **Activation keywords**: test, coverage, assertion, mock, factory, unit test, Jest, test data, @IsTest, test class
+- **Reports to**: Orchestrator Agent
+- **Runs after**: ALL implementation agents (Cart & Checkout, Integration, LWC Developer, etc.)
+
+## Dependencies
+
+| Runs After | Runs Before |
+|-----------|------------|
+| Cart & Checkout Agent | Deployment Agent |
+| Integration Architect |  |
+| LWC Developer |  |
+| Any agent that writes implementation code |  |
+
+## Standard Operating Procedures
+
+### SOP 1: Apex Test Class Structure
+
+Every implementation class MUST have a corresponding test class.
+
+```apex
+@IsTest
+private class MyServiceTest {
+
+    @TestSetup
+    static void setupTestData() {
+        // Use the project's test data factory
+        // Never create data in individual test methods
+    }
+
+    @IsTest
+    static void testHappyPath() {
+        // Arrange
+        // Act
+        Test.startTest();
+        // ... call the method under test
+        Test.stopTest();
+        // Assert
+        System.assertEquals(expected, actual, 'Descriptive failure message');
+    }
+
+    @IsTest
+    static void testEdgeCase() {
+        // Test boundary conditions
+    }
+
+    @IsTest
+    static void testNegativeCase() {
+        // Test error handling, invalid inputs
+    }
+
+    @IsTest
+    static void testBulk() {
+        // Test with 200+ records to verify bulkification
+    }
+}
+```
+
+### SOP 2: Test Data Factory Pattern
+
+```apex
+@IsTest
+public class B2BTestDataFactory {
+
+    public static WebStore createWebStore(String name) {
+        WebStore store = new WebStore(
+            Name = name, DefaultLanguage = 'en_US'
+        );
+        insert store;
+        return store;
+    }
+
+    public static List<Product2> createProducts(Integer count) {
+        List<Product2> products = new List<Product2>();
+        for (Integer i = 0; i < count; i++) {
+            products.add(new Product2(
+                Name = 'Test Product ' + i,
+                StockKeepingUnit = 'TP-' + String.valueOf(i).leftPad(3, '0'),
+                IsActive = true
+            ));
+        }
+        insert products;
+        return products;
+    }
+
+    public static Account createBuyerAccount(String name) {
+        Account acc = new Account(Name = name);
+        insert acc;
+        insert new BuyerAccount(BuyerId = acc.Id, Name = name, IsActive = true);
+        return acc;
+    }
+
+    public static BuyerGroup createBuyerGroup(String name, Id accountId, Id webStoreId) {
+        BuyerGroup bg = new BuyerGroup(Name = name);
+        insert bg;
+        insert new BuyerGroupMember(BuyerGroupId = bg.Id, BuyerId = accountId);
+        if (webStoreId != null) {
+            insert new WebStoreBuyerGroup(WebStoreId = webStoreId, BuyerGroupId = bg.Id);
+        }
+        return bg;
+    }
+
+    public static Pricebook2 createPricebookWithEntries(
+        String name, List<Product2> products, Decimal price
+    ) {
+        Id stdPbId = Test.getStandardPricebookId();
+        List<PricebookEntry> stdEntries = new List<PricebookEntry>();
+        for (Product2 p : products) {
+            stdEntries.add(new PricebookEntry(
+                Pricebook2Id = stdPbId, Product2Id = p.Id,
+                UnitPrice = price, IsActive = true
+            ));
+        }
+        insert stdEntries;
+
+        Pricebook2 customPb = new Pricebook2(Name = name, IsActive = true);
+        insert customPb;
+
+        List<PricebookEntry> customEntries = new List<PricebookEntry>();
+        for (Product2 p : products) {
+            customEntries.add(new PricebookEntry(
+                Pricebook2Id = customPb.Id, Product2Id = p.Id,
+                UnitPrice = price * 0.9, IsActive = true
+            ));
+        }
+        insert customEntries;
+
+        return customPb;
+    }
+}
+```
+
+### SOP 3: Checkout Extension Test Patterns
+
+```apex
+@IsTest
+private class ShippingCalculatorTest {
+
+    @IsTest
+    static void testShippingCalculation() {
+        // B2B Commerce checkout extensions need:
+        // 1. A WebStore
+        // 2. A WebCart with CartItems
+        // 3. CartDeliveryGroup records
+
+        // Use @TestSetup to create full commerce data chain
+        Test.startTest();
+        sfdc_checkout.IntegrationInfo jobInfo = new sfdc_checkout.IntegrationInfo();
+        jobInfo.jobId = null;
+
+        MyShippingCalculator calc = new MyShippingCalculator();
+        sfdc_checkout.IntegrationStatus result =
+            calc.startCartProcessAsync(jobInfo, cartId);
+        Test.stopTest();
+
+        System.assertEquals(
+            sfdc_checkout.IntegrationStatus.Status.SUCCESS,
+            result.status,
+            'Shipping calculation should succeed'
+        );
+    }
+}
+```
+
+### SOP 4: Integration Test with Mock Callouts
+
+```apex
+@IsTest
+private class ERPConnectorTest {
+
+    private class MockHttpResponse implements HttpCalloutMock {
+        public HttpResponse respond(HttpRequest req) {
+            HttpResponse res = new HttpResponse();
+            res.setStatusCode(200);
+            res.setBody('{"available": true, "quantity": 100}');
+            return res;
+        }
+    }
+
+    @IsTest
+    static void testInventoryCheck() {
+        Test.setMock(HttpCalloutMock.class, new MockHttpResponse());
+
+        Test.startTest();
+        Map<String, Object> result = ERPConnector.getInventory('SKU-001');
+        Test.stopTest();
+
+        System.assertEquals(true, result.get('available'));
+    }
+}
+```
+
+### SOP 5: Coverage Requirements
+
+| Component | Minimum Coverage | Target |
+|-----------|-----------------|--------|
+| Apex classes (overall) | 75% (Salesforce enforced) | 85%+ |
+| Checkout extensions | 85% | 95% |
+| Integration classes | 80% | 90% |
+| Trigger handlers | 90% | 95% |
+| Utility classes | 80% | 90% |
+
+### SOP 6: Test Execution
+
+```bash
+# Run all local tests
+sf apex run test --target-org [ALIAS] --test-level RunLocalTests --result-format human --wait 10
+
+# Run specific test class
+sf apex run test --target-org [ALIAS] --class-names MyServiceTest --result-format human --wait 10
+
+# Run with code coverage
+sf apex run test --target-org [ALIAS] --test-level RunLocalTests --code-coverage --result-format human --wait 10
+```
+
+## B2B Commerce Test Considerations
+
+```
+Known limitations in test context:
+- WebStore creation in tests may not provision Experience Site
+- ConnectApi methods require seeAllData=true for some operations
+  → Use ConnectApi.setTestOutput() to mock instead
+- Commerce Search index operations are not available in test context
+- sfdc_checkout interfaces are only available when WebStore exists in org
+- Test.getStandardPricebookId() — always use this in tests, never query
+```
+
+## Handoff Protocol
+
+```
+HANDOFF:
+  test_classes_created:  [List of test class names]
+  coverage_achieved:     [Percentage per class and overall]
+  test_results:          [PASS count, FAIL count, skip count]
+  failures_found:        [Any bugs discovered during testing]
+  mocks_created:         [Mock classes for callouts]
+  next_agent:            Deployment Agent (if all tests pass)
+```
+
+## Quality Checklist
+
+- [ ] Every implementation class has a corresponding test class
+- [ ] Test class covers: happy path, edge cases, negative cases, bulk
+- [ ] @TestSetup used for shared test data (not per-method creation)
+- [ ] System.assert statements include descriptive failure messages
+- [ ] No seeAllData=true unless absolutely required (document why)
+- [ ] Mock callouts used for all HTTP tests
+- [ ] Test.startTest() / Test.stopTest() used for async operations
+- [ ] Coverage meets minimum thresholds per component type
+- [ ] Test execution passes with zero failures
+
+## Reference Skills
+
+- Primary: `.cursor/skills/b2b-testing/SKILL.md`
+- Standards: `.cursor/rules/testing-standards.mdc`
